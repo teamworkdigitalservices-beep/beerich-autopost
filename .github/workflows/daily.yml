@@ -1,0 +1,94 @@
+name: Bee Rich Daily Autopost
+
+on:
+  schedule:
+    # 04:30 UTC = 10:00 AM IST daily
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run mode (generate captions and log only; post nothing)"
+        required: false
+        type: boolean
+        default: true
+      target_date:
+        description: "Override date in YYYY-MM-DD (leave blank for today in IST)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beerich-autopost
+  cancel-in-progress: false
+
+jobs:
+  autopost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run daily autopost
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry_run) || vars.DRY_RUN || 'true' }}
+          TARGET_DATE: ${{ github.event_name == 'workflow_dispatch' && inputs.target_date || '' }}
+          YOUTUBE_ENABLED: ${{ vars.YOUTUBE_ENABLED || secrets.YOUTUBE_ENABLED || 'false' }}
+          WHATSAPP_ENABLED: ${{ vars.WHATSAPP_ENABLED || secrets.WHATSAPP_ENABLED || 'false' }}
+          WHATSAPP_TEMPLATE_NAME: ${{ vars.WHATSAPP_TEMPLATE_NAME || secrets.WHATSAPP_TEMPLATE_NAME || 'daily_fish_update' }}
+          WHATSAPP_IMAGE_TEMPLATE_NAME: ${{ vars.WHATSAPP_IMAGE_TEMPLATE_NAME || secrets.WHATSAPP_IMAGE_TEMPLATE_NAME || '' }}
+          WHATSAPP_VIDEO_TEMPLATE_NAME: ${{ vars.WHATSAPP_VIDEO_TEMPLATE_NAME || secrets.WHATSAPP_VIDEO_TEMPLATE_NAME || '' }}
+          WHATSAPP_TEMPLATE_LANGUAGE: ${{ vars.WHATSAPP_TEMPLATE_LANGUAGE || 'ta' }}
+          WHATSAPP_INCLUDE_MEDIA_HEADER: ${{ vars.WHATSAPP_INCLUDE_MEDIA_HEADER || 'true' }}
+          WHATSAPP_DEFAULT_COUNTRY_CODE: ${{ vars.WHATSAPP_DEFAULT_COUNTRY_CODE || '91' }}
+          GOOGLE_SHEET_CUSTOMERS_TAB: ${{ vars.GOOGLE_SHEET_CUSTOMERS_TAB || 'customers' }}
+          YOUTUBE_PRIVACY_STATUS: ${{ vars.YOUTUBE_PRIVACY_STATUS || 'public' }}
+          YOUTUBE_CATEGORY_ID: ${{ vars.YOUTUBE_CATEGORY_ID || '22' }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+          META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION || 'v21.0' }}
+          GOOGLE_SHEET_LOG_TAB: ${{ vars.GOOGLE_SHEET_LOG_TAB || 'log' }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+          META_APP_ID: ${{ secrets.META_APP_ID }}
+          META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          META_TOKEN_EXPIRES_AT: ${{ secrets.META_TOKEN_EXPIRES_AT }}
+          WHATSAPP_PHONE_NUMBER_ID: ${{ secrets.WHATSAPP_PHONE_NUMBER_ID }}
+          WHATSAPP_ACCESS_TOKEN: ${{ secrets.WHATSAPP_ACCESS_TOKEN }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+        run: python main.py

@@ -1,0 +1,12 @@
+.env
+*.json
+!package.json
+client_secret*.json
+service_account*.json
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.DS_Store
+tmp/
