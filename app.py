@@ -40,6 +40,7 @@ from prices_store import (  # noqa: E402
     format_price_list_for_led_text,
     items_from_editor_rows,
     load_prices,
+    parse_whatsapp_price_list,
     save_prices,
 )
 from queue_store import (  # noqa: E402
@@ -273,13 +274,14 @@ def _render_new_post_tab(dry_run: bool) -> None:
             format_func=lambda v: v.capitalize(),
         )
         wa_link_choice = p2.radio(
-            "Link to include in WhatsApp (plus YouTube link)",
-            options=["instagram", "facebook", "both"],
+            "Links to include in WhatsApp",
+            options=["all", "instagram", "facebook", "youtube_only"],
             index=0,
             format_func=lambda v: {
-                "instagram": "Instagram link",
-                "facebook": "Facebook link",
-                "both": "Both IG & FB",
+                "all": "YT + IG + FB",
+                "instagram": "YT + IG",
+                "facebook": "YT + FB",
+                "youtube_only": "YouTube only",
             }[v],
             horizontal=True,
         )
@@ -292,23 +294,42 @@ def _render_new_post_tab(dry_run: bool) -> None:
         timing = st.radio(
             "When to publish?",
             options=["now", "schedule"],
-            format_func=lambda v: "Post Now (Instagram → Facebook → YouTube)" if v == "now" else "Schedule date & time (IST)",
+            format_func=lambda v: "Post Now (Instagram → Facebook → YouTube)" if v == "now" else "Schedule time(s) (IST)",
             horizontal=True,
         )
 
+        per_platform_times: dict[str, str] = {}
         sched_dt_str = format_ist(now_ist())
         if timing == "schedule":
-            default_dt = now_ist() + timedelta(minutes=30)
-            sc1, sc2 = st.columns(2)
-            sched_date = sc1.date_input("Date (IST)", value=default_dt.date())
-            sched_time = sc2.time_input(
-                "Time (IST)",
-                value=dtime(default_dt.hour, (default_dt.minute // 15) * 15),
-                step=900,
+            default_date = (now_ist() + timedelta(days=1)).date() if now_ist().hour >= 14 else now_ist().date()
+            sched_mode = st.radio(
+                "Schedule mode",
+                options=["separate", "same"],
+                index=0,
+                format_func=lambda v: "Different time per platform (like YT 9:30 / FB 9:50 / IG 11:00)" if v == "separate" else "Same time for all platforms",
+                horizontal=True,
             )
-            sched_dt_str = f"{sched_date.strftime('%Y-%m-%d')} {sched_time.strftime('%H:%M')}"
+            sched_date = st.date_input("Date (IST)", value=default_date)
+            if sched_mode == "same":
+                default_dt = now_ist() + timedelta(minutes=30)
+                sched_time = st.time_input(
+                    "Time (IST)",
+                    value=dtime(default_dt.hour, (default_dt.minute // 15) * 15),
+                    step=900,
+                )
+                sched_dt_str = f"{sched_date.strftime('%Y-%m-%d')} {sched_time.strftime('%H:%M')}"
+            else:
+                tc1, tc2, tc3 = st.columns(3)
+                yt_t = tc1.time_input("YouTube time", value=dtime(9, 30), step=300, disabled=not (post_yt and is_video))
+                fb_t = tc2.time_input("Facebook time", value=dtime(9, 50), step=300, disabled=not post_fb)
+                ig_t = tc3.time_input("Instagram time", value=dtime(11, 0), step=300, disabled=not post_ig)
+                per_platform_times = {
+                    "youtube": f"{sched_date.strftime('%Y-%m-%d')} {yt_t.strftime('%H:%M')}",
+                    "facebook": f"{sched_date.strftime('%Y-%m-%d')} {fb_t.strftime('%H:%M')}",
+                    "instagram": f"{sched_date.strftime('%Y-%m-%d')} {ig_t.strftime('%H:%M')}",
+                }
             st.caption(
-                "Scheduled jobs are checked automatically every 15 minutes during morning hours (8:00 AM – 2:00 PM IST)."
+                "Scheduled jobs are checked automatically every 15 minutes during morning hours (7:30 AM – 2:15 PM IST)."
             )
 
         selected_platforms = [
@@ -324,7 +345,7 @@ def _render_new_post_tab(dry_run: bool) -> None:
         btn_label = (
             ("🧪 Test Post Now (DRY RUN)" if dry_run else "🚀 Post Now")
             if timing == "now"
-            else f"🗓️ Schedule for {sched_dt_str} IST"
+            else ("🗓️ Schedule Per-Platform Posts" if per_platform_times else f"🗓️ Schedule for {sched_dt_str} IST")
         )
         if st.button(btn_label, type="primary"):
             if uploaded is None:
@@ -366,24 +387,44 @@ def _render_new_post_tab(dry_run: bool) -> None:
                                 update_job(job)
                             st.session_state["last_job"] = job
                         else:
-                            with st.spinner("Uploading video to Drive and saving schedule..."):
-                                job = create_job(
-                                    local_media_path=local_path,
-                                    file_name=uploaded.name,
-                                    media_type=media_type,
-                                    platforms=selected_platforms,
-                                    youtube_privacy=yt_privacy,
-                                    wa_link_choice=wa_link_choice,
-                                    captions=edited_captions,
-                                    scheduled_for_ist=sched_dt_str,
-                                    status="pending",
-                                    upload_to_drive=True,
+                            if per_platform_times:
+                                with st.spinner("Uploading video to Drive and scheduling each platform..."):
+                                    created_msgs = []
+                                    for plat in selected_platforms:
+                                        j_time = per_platform_times[plat]
+                                        j = create_job(
+                                            local_media_path=local_path,
+                                            file_name=uploaded.name,
+                                            media_type=media_type,
+                                            platforms=[plat],
+                                            youtube_privacy=yt_privacy,
+                                            wa_link_choice=wa_link_choice,
+                                            captions=edited_captions,
+                                            scheduled_for_ist=j_time,
+                                            status="pending",
+                                            upload_to_drive=True,
+                                        )
+                                        created_msgs.append(f"**{plat.title()}** → `{j_time} IST` (id `{j.job_id}`)")
+                                st.success("Scheduled!\n\n" + "\n".join(f"- {m}" for m in created_msgs))
+                            else:
+                                with st.spinner("Uploading video to Drive and saving schedule..."):
+                                    job = create_job(
+                                        local_media_path=local_path,
+                                        file_name=uploaded.name,
+                                        media_type=media_type,
+                                        platforms=selected_platforms,
+                                        youtube_privacy=yt_privacy,
+                                        wa_link_choice=wa_link_choice,
+                                        captions=edited_captions,
+                                        scheduled_for_ist=sched_dt_str,
+                                        status="pending",
+                                        upload_to_drive=True,
+                                    )
+                                st.success(
+                                    f"Scheduled! Job `{job.job_id}` will post on **{sched_dt_str} IST** "
+                                    f"({', '.join(p.title() for p in job.platforms)}). "
+                                    "Check the **History & WhatsApp** tab afterward to copy the WhatsApp message with live links!"
                                 )
-                            st.success(
-                                f"Scheduled! Job `{job.job_id}` will post on **{sched_dt_str} IST** "
-                                f"({', '.join(p.title() for p in job.platforms)}). "
-                                "Check the **History & WhatsApp** tab afterward to copy the WhatsApp message with live links!"
-                            )
                 except Exception as exc:
                     st.error(f"Action failed: {exc}")
 
@@ -393,18 +434,17 @@ def _render_new_post_tab(dry_run: bool) -> None:
         st.subheader("Live Links & Ready-to-Copy WhatsApp")
         _render_result_badges(last_job.results)
 
+        wa_opts = ["all", "instagram", "facebook", "youtube_only"]
+        default_wa_idx = wa_opts.index(last_job.wa_link_choice) if last_job.wa_link_choice in wa_opts else 0
         live_choice = st.radio(
-            "Switch link inside WhatsApp message:",
-            options=["instagram", "facebook", "both"],
-            index=["instagram", "facebook", "both"].index(
-                last_job.wa_link_choice
-                if last_job.wa_link_choice in ("instagram", "facebook", "both")
-                else "instagram"
-            ),
+            "Switch links inside WhatsApp message:",
+            options=wa_opts,
+            index=default_wa_idx,
             format_func=lambda v: {
-                "instagram": "Instagram link",
-                "facebook": "Facebook link",
-                "both": "Both IG & FB",
+                "all": "YT + IG + FB",
+                "instagram": "YT + IG",
+                "facebook": "YT + FB",
+                "youtube_only": "YouTube only",
             }[v],
             horizontal=True,
             key=f"wa_switch_{last_job.job_id}",
@@ -452,14 +492,18 @@ def _render_history_tab() -> None:
             _render_result_badges(job.results)
 
             if job.whatsapp_message:
+                hist_opts = ["all", "instagram", "facebook", "youtube_only"]
+                hist_idx = hist_opts.index(job.wa_link_choice) if job.wa_link_choice in hist_opts else 0
                 choice = st.radio(
-                    "WhatsApp link:",
-                    options=["instagram", "facebook", "both"],
-                    index=["instagram", "facebook", "both"].index(
-                        job.wa_link_choice
-                        if job.wa_link_choice in ("instagram", "facebook", "both")
-                        else "instagram"
-                    ),
+                    "WhatsApp links:",
+                    options=hist_opts,
+                    index=hist_idx,
+                    format_func=lambda v: {
+                        "all": "YT + IG + FB",
+                        "instagram": "YT + IG",
+                        "facebook": "YT + FB",
+                        "youtube_only": "YouTube only",
+                    }[v],
                     horizontal=True,
                     key=f"hist_wa_{job.job_id}",
                 )
@@ -503,19 +547,25 @@ def _render_led_board_html(items, updated_at: str) -> str:
             )
             row_opacity = "1"
         tamil_html = (
-            f"<div style='color:#bae6fd;font-size:0.95rem'>{item.fish_ta}</div>"
-            if item.fish_ta
+            f"<div style='color:#bae6fd;font-size:0.92rem'>{item.fish_ta}</div>"
+            if item.fish_ta and item.fish_ta != item.fish_en
+            else ""
+        )
+        size_html = (
+            f"<div style='color:#e2e8f0;font-size:0.78rem'>({item.size_note})</div>"
+            if item.size_note
             else ""
         )
         rows_html.append(
             f"<div style='display:flex;justify-content:space-between;align-items:center;"
-            f"padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.14);opacity:{row_opacity}'>"
-            f"<div><div style='font-weight:700;font-size:1.08rem;color:#fff'>{item.fish_en}{badge}</div>{tamil_html}</div>"
+            f"padding:9px 14px;border-bottom:1px solid rgba(255,255,255,0.14);opacity:{row_opacity}'>"
+            f"<div><div style='font-weight:700;font-size:1.03rem;color:#fff'>{item.fish_en}{badge}</div>"
+            f"{tamil_html}{size_html}</div>"
             f"<div style='text-align:right'>{price_html}</div></div>"
         )
     if not rows_html:
         rows_html.append(
-            "<div style='padding:24px;text-align:center;color:#bae6fd'>Enter today's prices above and click Save to preview the LED screen board.</div>"
+            "<div style='padding:24px;text-align:center;color:#bae6fd'>Enter or paste today's prices above and click Save to preview the LED screen board.</div>"
         )
     stamp = f"Updated: {updated_at} IST" if updated_at else "Today's Fresh Catch"
     return (
@@ -523,21 +573,40 @@ def _render_led_board_html(items, updated_at: str) -> str:
         "border-radius:16px;padding:18px;border:2px solid #D14727;color:#fff'>"
         "<div style='display:flex;justify-content:space-between;align-items:center;"
         "border-bottom:2px solid #D14727;padding-bottom:10px;margin-bottom:6px'>"
-        "<div style='font-weight:900;font-size:1.25rem;letter-spacing:0.5px'>BEE RICH FISH CORNER</div>"
-        f"<div style='font-size:0.78rem;color:#fde68a'>{stamp}</div></div>"
+        "<div><div style='font-weight:900;font-size:1.2rem;letter-spacing:0.4px'>BEE RICH FISH CORNER</div>"
+        "<div style='font-size:0.75rem;color:#e0f2fe'>Near Derik, Opp. Eden Hall &bull; Nagercoil</div></div>"
+        f"<div style='font-size:0.76rem;color:#fde68a;text-align:right'>{stamp}</div></div>"
         + "".join(rows_html)
-        + "<div style='margin-top:12px;text-align:center;font-size:0.85rem;color:#e0f2fe'>"
-        "Clean Cut &bull; Packed &bull; Free Home Delivery in Nagercoil &nbsp;|&nbsp; "
-        "<b>75581 04104</b></div></div>"
+        + "<div style='margin-top:12px;text-align:center;font-size:0.8rem;color:#e0f2fe'>"
+        "Upto 3Kms Surroundings Free Door Delivery &nbsp;|&nbsp; "
+        "<b>Order: 7558 104 104</b> &nbsp;|&nbsp; <b>GPay: 81245 20614</b><br/>"
+        "<span style='color:#fde68a'>beerich.in</span></div></div>"
     )
 
 
 def _render_price_board_tab() -> None:
     st.subheader("Daily Price Board (LED Screen & Captions)")
     st.caption(
-        "Update today's prices here at 8:00 AM. Saves to the Google Sheet `prices` tab "
-        "and feeds exact prices to Gemini captions when checked in **New Post**."
+        "Update today's prices at 8:00 AM — or paste your morning WhatsApp price list below to fill all 20+ items in 1 click!"
     )
+
+    with st.expander("📋 Paste morning WhatsApp price list (auto-fill table)", expanded=False):
+        raw_paste = st.text_area(
+            "Paste the full Bee Rich WhatsApp price list here",
+            height=180,
+            placeholder="*1️⃣தூண்டில் நெய்மீன் துண்டு-1KG-1880₹*\n(size 17kg)\n...",
+        )
+        if st.button("⚡ Parse & Save to Price Board"):
+            parsed = parse_whatsapp_price_list(raw_paste)
+            if not parsed:
+                st.warning("Could not find any price lines like `Item-1KG-580₹`. Check the pasted text.")
+            else:
+                try:
+                    stamp = save_prices(parsed)
+                    st.success(f"Imported & saved {len(parsed)} fish items at {stamp} IST!")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Could not save imported prices: {exc}")
 
     try:
         items = load_prices()
@@ -548,10 +617,11 @@ def _render_price_board_tab() -> None:
     updated_at = next((i.updated_at_ist for i in items if i.updated_at_ist), "")
     editor_data = [
         {
-            "Fish (English)": i.fish_en,
+            "Fish / Variety": i.fish_en,
             "Tamil Name": i.fish_ta,
             "Price (₹)": i.price,
             "Unit": i.unit if i.unit in DEFAULT_UNITS else "/kg",
+            "Size / Note": i.size_note,
             "Status": i.status if i.status in DEFAULT_STATUSES else "Available",
             "Special": i.special,
         }
@@ -563,10 +633,11 @@ def _render_price_board_tab() -> None:
         num_rows="dynamic",
         use_container_width=True,
         column_config={
-            "Fish (English)": st.column_config.TextColumn("Fish (English)", required=True),
+            "Fish / Variety": st.column_config.TextColumn("Fish / Variety", required=True),
             "Tamil Name": st.column_config.TextColumn("Tamil Name"),
             "Price (₹)": st.column_config.TextColumn("Price (₹)"),
             "Unit": st.column_config.SelectboxColumn("Unit", options=list(DEFAULT_UNITS), default="/kg"),
+            "Size / Note": st.column_config.TextColumn("Size / Note"),
             "Status": st.column_config.SelectboxColumn("Status", options=list(DEFAULT_STATUSES), default="Available"),
             "Special": st.column_config.CheckboxColumn("Special", default=False),
         },
@@ -585,11 +656,11 @@ def _render_price_board_tab() -> None:
     st.divider()
     st.subheader("LED Screen Preview")
     st.caption(
-        "Ready for a Smart TV / Android TV webpage once purchased — or copy the plain text below for scrolling LED signboard apps / WhatsApp."
+        "Ready for a Smart TV / Android TV webpage once purchased — or copy the formatted WhatsApp / LED price list below."
     )
     st.markdown(_render_led_board_html(items, updated_at), unsafe_allow_html=True)
 
-    st.markdown("**Plain text (for scrolling LED app or WhatsApp):**")
+    st.markdown("**Formatted WhatsApp / LED price list (1-tap copy):**")
     st.code(format_price_list_for_led_text(items, updated_at), language=None)
 
 

@@ -8,10 +8,13 @@ Write platform-specific captions for today's post based on the attached visual (
 - If the note file is empty and no prices/offers are spoken in the video, write fresh, appetizing captions about today's fresh catch, clean cut, packing, and free home delivery without inventing prices or offers.
 
 ## Brand Facts (Use Only These + Note File)
-- Shop: Bee Rich Fish Corner, Nagercoil
-- Products: fresh fish, prawns, crab, squid (identify what is actually visible or mentioned in the note)
-- Service: Clean cut, packed, free home delivery in Nagercoil
-- Order WhatsApp numbers: 75581 04104 | 86808 78987 | 97873 05588
+- Shop: Bee Rich Fish Corner, Nagercoil (Near Derik, Opposite Eden Hall / டெரிக் அருகில், ஈடன் ஹால் எதிரில்)
+- Products: fresh sea fish, prawns, crab, squid (identify what is actually heard, visible, or mentioned in the note)
+- Service: Fresh Quality • Fresh Sea Fishes • Clean cut, packed, **Upto 3Kms Surroundings Free Door Delivery** (Door Delivery Available — NEVER promise blanket free delivery beyond 3km!)
+- Order Call / WhatsApp numbers: 7558 104 104 | 86 80 87 89 87 | 97 87 30 55 88
+- GPay: 81245 20614
+- Website: https://beerich.in/
+- Brand hashtag: #BeeRichFishCorner
 
 ## Strict Language & Accuracy Rules
 - Write in natural spoken Tamil script, keeping English words in English script (for example: Fresh, Order, Delivery, Clean cut, WhatsApp, Home delivery, Today's catch).
@@ -47,11 +50,13 @@ Write platform-specific captions for today's post based on the attached visual (
 - End with 2 to 3 relevant hashtags.
 
 ### 4. WhatsApp (`whatsapp`)
-- 1 to 2 crisp lines in Tamil + English script. Emojis are welcome.
-- NO hashtags.
-- Include the exact phrase `Clean cut • Packed • Free Delivery`.
-- Include order number `75581 04104`.
-- On a festival day, open with the festival wish and put the order line last.
+- Format cleanly like Bee Rich's real WhatsApp broadcast style (do NOT put links — links are appended automatically by the app!):
+  - On a festival day, open with the festival wish (English + Tamil).
+  - Heading line: `🐟 *TODAY'S FRESH ARRIVALS* 🐟`
+  - Short emoji bullet list of the fresh fish names actually heard/seen/listed (in Tamil script, plus `🐬 *மற்றும் பலவகையான கடல் மீன்கள்*` if multiple varieties).
+  - Closing line: `🌊 *Fresh Quality • Fresh Sea Fishes • Door Delivery* 🚚`
+  - Tag line: `#BeeRichFishCorner`
+- Include order number `7558 104 104` only if helpful. Keep it crisp and mobile-friendly.
 
 ## Required JSON Output Shape
 {

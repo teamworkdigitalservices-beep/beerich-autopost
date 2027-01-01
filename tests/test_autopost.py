@@ -382,9 +382,54 @@ class TestPricesStore(unittest.TestCase):
         self.assertNotIn("Squid", cap_text)
 
         led_text = prices_store.format_price_list_for_led_text(items, "2027-01-01 08:00")
-        self.assertIn("Rs.850/kg", led_text)
-        self.assertIn("Crab / நண்டு: SOLD OUT", led_text)
+        self.assertIn("850₹", led_text)
+        self.assertIn("SOLD OUT", led_text)
+        self.assertIn("Upto 3Kms Surroundings Free Door Delivery", led_text)
+        self.assertIn("81245 20614", led_text)
+        self.assertIn("beerich.in", led_text)
         self.assertNotIn("Squid", led_text)
+
+    def test_parse_real_whatsapp_price_list(self):
+        sample = """
+*1️⃣தூண்டில் நெய்மீன் துண்டு-1KG-1880₹*
+(size 17kg)
+
+*6️⃣கனவா-1KG-680₹*
+(per kg 15 to 16)
+
+*2️⃣1️⃣RED SNAPPER-1KG-380₹*
+(size 300grm)
+
+*2️⃣2️⃣THIRUKAI FULL-1KG-290₹*
+(size 500grm to 1.4kg)
+"""
+        parsed = prices_store.parse_whatsapp_price_list(sample)
+        self.assertEqual(len(parsed), 4)
+        self.assertEqual(parsed[0].fish_en, "தூண்டில் நெய்மீன் துண்டு")
+        self.assertEqual(parsed[0].price, "1880")
+        self.assertEqual(parsed[0].size_note, "size 17kg")
+        self.assertEqual(parsed[1].price, "680")
+        self.assertEqual(parsed[1].size_note, "per kg 15 to 16")
+        self.assertEqual(parsed[2].fish_en, "RED SNAPPER")
+        self.assertEqual(parsed[2].price, "380")
+        self.assertEqual(parsed[3].fish_en, "THIRUKAI FULL")
+        self.assertEqual(parsed[3].size_note, "size 500grm to 1.4kg")
+
+    def test_build_whatsapp_message_all_and_youtube_only(self):
+        results = {
+            "instagram": {"status": "success", "post_url": "https://ig.test/reel/1"},
+            "facebook": {"status": "success", "post_url": "https://fb.test/v/1"},
+            "youtube": {"status": "success", "post_url": "https://yt.test/s/1"},
+        }
+        msg_all = queue_store.build_whatsapp_message("Fresh fish!", results, "all")
+        self.assertIn("YouTube:", msg_all)
+        self.assertIn("Instagram:", msg_all)
+        self.assertIn("Facebook:", msg_all)
+
+        msg_yt = queue_store.build_whatsapp_message("Fresh fish!", results, "youtube_only")
+        self.assertIn("YouTube:", msg_yt)
+        self.assertNotIn("Instagram:", msg_yt)
+        self.assertNotIn("Facebook:", msg_yt)
 
 
 class TestWhatsApp(unittest.TestCase):

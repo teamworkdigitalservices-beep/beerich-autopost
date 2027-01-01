@@ -47,7 +47,7 @@ QUEUE_HEADERS = [
     "whatsapp_message",
 ]
 
-VALID_WA_LINK_CHOICES = ("instagram", "facebook", "both")
+VALID_WA_LINK_CHOICES = ("all", "instagram", "facebook", "both", "youtube_only")
 POST_ORDER = ("instagram", "facebook", "youtube")
 
 
@@ -88,12 +88,12 @@ def parse_ist(raw: str) -> datetime:
 def build_whatsapp_message(
     wa_description: str,
     results: dict[str, dict[str, str]],
-    wa_link_choice: str = "instagram",
+    wa_link_choice: str = "all",
 ) -> str:
-    """Build ready-to-copy WhatsApp text: description + YouTube link + chosen IG/FB link."""
+    """Build ready-to-copy WhatsApp text: description + YouTube link + chosen IG/FB link(s)."""
     choice = wa_link_choice.strip().lower()
     if choice not in VALID_WA_LINK_CHOICES:
-        choice = "instagram"
+        choice = "all"
 
     lines: list[str] = [wa_description.strip()]
     link_lines: list[str] = []
@@ -103,17 +103,17 @@ def build_whatsapp_message(
     fb_url = (results.get("facebook") or {}).get("post_url", "").strip()
 
     if yt_url:
-        link_lines.append(f"YouTube: {yt_url}")
-    if choice in {"instagram", "both"} and ig_url:
-        link_lines.append(f"Instagram: {ig_url}")
-    if choice in {"facebook", "both"} and fb_url:
-        link_lines.append(f"Facebook: {fb_url}")
+        link_lines.append(f"▶️ YouTube: {yt_url}")
+    if choice in {"all", "instagram", "both"} and ig_url:
+        link_lines.append(f"📸 Instagram: {ig_url}")
+    if choice in {"all", "facebook", "both"} and fb_url:
+        link_lines.append(f"📘 Facebook: {fb_url}")
 
-    # Helpful fallback if the chosen platform failed or was unchecked, but the other succeeded
+    # Helpful fallback if the chosen platform wasn't posted, while the other succeeded
     if choice == "instagram" and not ig_url and fb_url:
-        link_lines.append(f"Facebook: {fb_url}")
+        link_lines.append(f"📘 Facebook: {fb_url}")
     elif choice == "facebook" and not fb_url and ig_url:
-        link_lines.append(f"Instagram: {ig_url}")
+        link_lines.append(f"📸 Instagram: {ig_url}")
 
     if link_lines:
         lines.append("")
