@@ -64,7 +64,8 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-      .block-container { padding-top: 1.2rem; padding-bottom: 3rem; max-width: 720px; }
+      .block-container { padding-top: 2.6rem; padding-bottom: 3rem; max-width: 720px; }
+      [data-testid="stImage"] img { object-fit: contain; height: auto !important; }
       div.stButton > button[kind="primary"] {
           width: 100%; padding: 0.7rem 1rem; font-weight: 600; border-radius: 10px;
           background: #1B7FA8; border-color: #1B7FA8; color: #ffffff;
@@ -89,7 +90,7 @@ def _render_brand_header(subtitle: str, badge_html: str = "") -> None:
     if LOGO_PATH.is_file():
         c_logo, c_title = st.columns([1, 4], vertical_alignment="center")
         with c_logo:
-            st.image(str(LOGO_PATH), width=110)
+            st.image(str(LOGO_PATH), width=120)
         with c_title:
             st.markdown(
                 f"<h2 style='margin:0;color:#D14727'>Bee Rich Fish Corner</h2>"
